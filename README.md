@@ -11,6 +11,9 @@ Full-stack take-home for a small LMS slice: students, courses, enrollments, and 
 ## Project layout
 
 - `frontend-next/` — Next.js (App Router) UI
+  - `src/app/` — routes (including `students/[studentId]`)
+  - `src/components/` — UI components (`CourseCard`, `StatusFilter`)
+  - `src/lib/` — API client and shared types
 - `backend-php/` — PHP API (implement here)
 - `db/schema_and_seed.sql` — database schema and seed data
 
@@ -34,7 +37,9 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app hot-reloads as you edit files under `frontend-next/app`.
+Open [http://localhost:3000](http://localhost:3000). The app hot-reloads as you edit files under `frontend-next/src/app`.
+
+The frontend reads the API's base URL from `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000` if unset — see `frontend-next/src/lib/api.ts`). Create `frontend-next/.env.local` if you need to point it elsewhere:
 
 Other useful scripts (run from `frontend-next`):
 
@@ -84,3 +89,7 @@ Press `Ctrl+C` in that terminal to stop the server. If it was started in the bac
 ```bash
 pkill -f "php -S localhost:8000"
 ```
+
+## Things for future considerations
+
+- create persisting course records (including marks), so old enrollements and marks are kept as permenant records and re enrollments dont override prior enrollments
