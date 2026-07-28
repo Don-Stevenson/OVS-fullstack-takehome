@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ApiError, getStudentCourses } from "@/lib/api";
-import CourseCard from "@/components/CourseCard";
+import { ApiError, getAvailableCourses, getStudentCourses } from "@/lib/api";
 import StatusFilter from "@/components/StatusFilter";
+import StudentCoursesClient from "@/components/StudentCoursesClient";
+import type { CourseOption } from "@/lib/types";
 
 /**
  * Pulls the raw `status` value out of the search params without validating
@@ -43,6 +44,20 @@ export default async function StudentCoursesPage({
 
   const { student, courses } = data;
 
+  // The enroll picker is secondary to viewing courses, so a failure here
+  // shouldn't 404/crash the whole page — it just renders disabled with an
+  // inline error instead.
+  let catalog: CourseOption[] = [];
+  let catalogError: string | null = null;
+  try {
+    catalog = (await getAvailableCourses(studentId)).courses;
+  } catch (error) {
+    catalogError =
+      error instanceof ApiError
+        ? error.message
+        : "Couldn't load courses available to enroll in.";
+  }
+
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <div className="flex flex-col gap-1">
@@ -64,17 +79,18 @@ export default async function StudentCoursesPage({
         </Suspense>
       </div>
 
-      {courses.length === 0 ? (
-        <p className="mt-10 text-sm text-zinc-500 dark:text-zinc-400">
-          No courses match this filter.
-        </p>
-      ) : (
-        <ul className="mt-6 grid gap-4">
-          {courses.map((course) => (
-            <CourseCard key={course.enrollment_id} course={course} />
-          ))}
-        </ul>
-      )}
+      {/*
+        Keyed on `status` so switching the filter remounts this component
+        with fresh SSR data instead of merging a new server fetch into
+        locally-mutated (post-enroll) client state.
+      */}
+      <StudentCoursesClient
+        key={status ?? "all"}
+        studentId={studentId}
+        initialCourses={courses}
+        catalog={catalog}
+        catalogError={catalogError}
+      />
     </main>
   );
 }

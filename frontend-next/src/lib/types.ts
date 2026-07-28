@@ -54,6 +54,27 @@ export interface GetStudentsResponse {
   students: Student[];
 }
 
+/**
+ * Shape returned by get_available_courses.php — a course the student
+ * doesn't yet have an enrollment row for. Deliberately a smaller shape than
+ * CourseItem since it has no enrollment/evaluation data yet.
+ */
+export interface CourseOption {
+  id: number;
+  code: string;
+  title: string;
+  grade: number;
+  credit_value: number;
+}
+
+export interface GetAvailableCoursesResponse {
+  courses: CourseOption[];
+}
+
+/** Distinguishes enroll.php's 409 cases so the UI can message them differently. */
+export type EnrollErrorReason = "already_enrolled" | "withdrawn" | "not_withdrawn";
+
 export interface ApiErrorPayload {
   error: string;
+  reason?: EnrollErrorReason;
 }

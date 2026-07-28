@@ -6,6 +6,9 @@
 
 import type {
   ApiErrorPayload,
+  CourseItem,
+  EnrollErrorReason,
+  GetAvailableCoursesResponse,
   GetCoursesResponse,
   GetStudentsResponse,
 } from "./types";
@@ -15,7 +18,9 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
-    message: string
+    message: string,
+    /** Present on enroll.php's 409 responses; lets callers branch without string-matching messages. */
+    public readonly reason?: EnrollErrorReason
   ) {
     super(message);
     this.name = "ApiError";
@@ -46,11 +51,12 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
+    const errorPayload = payload as ApiErrorPayload | null;
     const message =
-      payload && typeof (payload as ApiErrorPayload).error === "string"
-        ? (payload as ApiErrorPayload).error
+      errorPayload && typeof errorPayload.error === "string"
+        ? errorPayload.error
         : `Request to ${path} failed with status ${response.status}`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, errorPayload?.reason);
   }
 
   return payload as T;
@@ -79,4 +85,39 @@ export function getStudentCourses(
 /** GET /get_students.php — every student, ordered by name. */
 export function getStudents(): Promise<GetStudentsResponse> {
   return apiFetch<GetStudentsResponse>("/get_students.php");
+}
+
+/**
+ * GET /get_available_courses.php?student_id=
+ * Active courses the student has no enrollment row for yet (including no
+ * withdrawn row — see get_available_courses.php for why withdrawn courses
+ * are excluded rather than offered here).
+ */
+export function getAvailableCourses(
+  studentId: number
+): Promise<GetAvailableCoursesResponse> {
+  const params = new URLSearchParams({ student_id: String(studentId) });
+  return apiFetch<GetAvailableCoursesResponse>(
+    `/get_available_courses.php?${params.toString()}`
+  );
+}
+
+/**
+ * POST /enroll.php — creates an in_progress enrollment and returns it
+ * shaped like a get_courses.php course item, so callers can append it to
+ * local state without a second fetch.
+ *
+ * Throws ApiError with `.reason` set on the documented failure cases:
+ *   404 - unknown student_id or course_id
+ *   422 - course exists but is inactive
+ *   409 - reason "already_enrolled" | "withdrawn"
+ */
+export function enrollInCourse(
+  studentId: number,
+  courseId: number
+): Promise<CourseItem> {
+  return apiFetch<CourseItem>("/enroll.php", {
+    method: "POST",
+    body: JSON.stringify({ student_id: studentId, course_id: courseId }),
+  });
 }
