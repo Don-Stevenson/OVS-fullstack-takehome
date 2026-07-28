@@ -12,7 +12,7 @@ declare(strict_types=1);
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
 header('Access-Control-Allow-Origin: ' . ALLOWED_ORIGIN);
-header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 header('Access-Control-Max-Age: 86400');
 header('Content-Type: application/json; charset=utf-8');
