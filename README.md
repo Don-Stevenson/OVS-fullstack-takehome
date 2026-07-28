@@ -5,6 +5,7 @@ Full-stack take-home for a small LMS slice: students, courses, enrollments, and 
 ## Prerequisites
 
 - Node.js 18+ and npm
+- PHP 8.x with the `pdo_mysql` extension (for the backend API)
 - MySQL 8.x (for the database)
 
 ## Project layout
@@ -21,7 +22,7 @@ From the repository root, create and seed the database:
 mysql -u root -p < db/schema_and_seed.sql
 ```
 
-This creates the `ovs_takehome` database with sample students, courses, and enrollments so you can focus on the feature instead of boilerplate.
+This creates the `ovs_takehome` database with sample students, courses, and enrollments.
 
 ## Frontend — install & run
 
@@ -45,4 +46,31 @@ npm run lint    # ESLint
 
 ## Backend
 
-Implement your PHP API under `backend-php/` and point it at the `ovs_takehome` MySQL database. Wire the Next.js frontend to those endpoints as needed for the assignment.
+The PHP API lives under `backend-php/` and talks to the `ovs_takehome` MySQL database via PDO.
+
+Connection settings are read from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`), with defaults matching a local MySQL install (`127.0.0.1:3306`, `root`, no password). To override them, copy the example env file:
+
+```bash
+cp backend-php/.env.example backend-php/.env
+```
+
+Run the API with PHP's built-in server from the repository root:
+
+```bash
+php -S localhost:8000 -t backend-php
+```
+
+Then try the courses endpoint:
+
+```bash
+curl "http://localhost:8000/get_courses.php?student_id=1"
+curl "http://localhost:8000/get_courses.php?student_id=1&status=in_progress"
+```
+
+CORS is configured to allow requests from `http://localhost:3000` (the Next.js dev server).
+
+Press `Ctrl+C` in that terminal to stop the server. If it was started in the background instead, stop it with:
+
+```bash
+pkill -f "php -S localhost:8000"
+```
