@@ -69,6 +69,18 @@ CREATE TABLE student_evaluations (
   FOREIGN KEY (course_evaluation_id) REFERENCES course_evaluations(id)
 );
 
+-- Audit trail for enrollment status transitions driven through the API
+-- (currently just withdrawn -> in_progress via PATCH /enrollments/{id}).
+-- Written in the same transaction as the status change it records.
+CREATE TABLE enrollment_status_history (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  enrollment_id  INT NOT NULL,
+  old_status     ENUM('in_progress','completed','withdrawn') NOT NULL,
+  new_status     ENUM('in_progress','completed','withdrawn') NOT NULL,
+  changed_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (enrollment_id) REFERENCES enrollments(id)
+);
+
 -- --- seed: students -------------------------------------------
 INSERT INTO students (first_name, last_name, email) VALUES
   ('Amara', 'Okafor',   'amara.okafor@example.com'),
