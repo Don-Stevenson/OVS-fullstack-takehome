@@ -1,4 +1,5 @@
 import type { CourseItem, EnrollmentStatus } from "@/lib/types";
+import EvaluationBreakdown from "@/components/EvaluationBreakdown";
 
 const STATUS_LABELS: Record<EnrollmentStatus, string> = {
   in_progress: "In Progress",
@@ -22,8 +23,16 @@ function formatCredits(creditValue: number): string {
 }
 
 export default function CourseCard({ course }: { course: CourseItem }) {
-  const { code, title, grade, credit_value, status, progress_percent, mark } =
-    course;
+  const {
+    code,
+    title,
+    grade,
+    credit_value,
+    status,
+    progress_percent,
+    mark,
+    evaluations,
+  } = course;
   const clampedProgress = Math.min(100, Math.max(0, progress_percent));
 
   return (
@@ -75,6 +84,8 @@ export default function CourseCard({ course }: { course: CourseItem }) {
           {formatMark(mark)}
         </span>
       </div>
+
+      <EvaluationBreakdown evaluations={evaluations} />
     </li>
   );
 }
