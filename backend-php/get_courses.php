@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/cors.php';
 require __DIR__ . '/config.php';
+require __DIR__ . '/course_item.php';
 
 /** @param array<string, mixed> $payload */
 function sendJson(int $status, array $payload): never
@@ -78,6 +79,7 @@ try {
 
     $sql = "
         SELECT
+            e.id                     AS enrollment_id,
             e.course_id,
             e.status                AS enrollment_status,
             e.progress_percent,
@@ -110,12 +112,16 @@ try {
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
 
-    $courses = [];
+    // Group the flat join rows by course, keeping each course's own eval
+    // rows together so they can be fed through deriveEvaluationsAndMark().
+    $courseMeta = [];
+    $rowsByCourse = [];
     foreach ($rows as $row) {
         $courseId = (int) $row['course_id'];
 
-        if (!isset($courses[$courseId])) {
-            $courses[$courseId] = [
+        if (!isset($courseMeta[$courseId])) {
+            $courseMeta[$courseId] = [
+                'enrollment_id'    => (int) $row['enrollment_id'],
                 'course_id'        => $courseId,
                 'code'             => $row['code'],
                 'title'            => $row['title'],
@@ -123,53 +129,17 @@ try {
                 'credit_value'     => (float) $row['credit_value'],
                 'status'           => $row['enrollment_status'],
                 'progress_percent' => (int) $row['progress_percent'],
-                'evaluations'      => [],
             ];
+            $rowsByCourse[$courseId] = [];
         }
 
-        if ($row['evaluation_id'] === null) {
-            // Course has no evaluations defined at all.
-            continue;
-        }
-
-        if ($row['student_evaluation_id'] === null) {
-            $state = 'not_started';
-        } elseif ($row['score'] === null) {
-            $state = 'submitted_ungraded';
-        } else {
-            $state = 'graded';
-        }
-
-        $courses[$courseId]['evaluations'][] = [
-            'id'             => (int) $row['evaluation_id'],
-            'name'           => $row['evaluation_name'],
-            'category'       => $row['evaluation_category'],
-            'weight_percent' => (float) $row['weight_percent'],
-            'out_of'         => (float) $row['out_of'],
-            'score'          => $row['score'] !== null ? (float) $row['score'] : null,
-            'state'          => $state,
-        ];
+        $rowsByCourse[$courseId][] = $row;
     }
 
     $result = [];
-    foreach ($courses as $course) {
-        $gradedWeightSum = 0.0;
-        $weightedPercentSum = 0.0;
-
-        foreach ($course['evaluations'] as $ev) {
-            if ($ev['state'] !== 'graded') {
-                continue;
-            }
-            $percent = $ev['out_of'] > 0 ? $ev['score'] / $ev['out_of'] : 0.0;
-            $weightedPercentSum += $percent * $ev['weight_percent'];
-            $gradedWeightSum += $ev['weight_percent'];
-        }
-
-        $course['mark'] = $gradedWeightSum > 0
-            ? round(($weightedPercentSum / $gradedWeightSum) * 100, 2)
-            : null;
-
-        $result[] = $course;
+    foreach ($courseMeta as $courseId => $meta) {
+        $derived = deriveEvaluationsAndMark($rowsByCourse[$courseId]);
+        $result[] = $meta + $derived;
     }
 
     sendJson(200, [
