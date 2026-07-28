@@ -54,17 +54,27 @@ Connection settings are read from environment variables (`DB_HOST`, `DB_PORT`, `
 cp backend-php/.env.example backend-php/.env
 ```
 
-Run the API with PHP's built-in server from the repository root:
+Run the API with PHP's built-in server from the repository root. `backend-php/router.php` is passed as the router script so `PATCH /enrollments/{id}` works alongside the flat `*.php` endpoint files:
 
 ```bash
-php -S localhost:8000 -t backend-php
+php -S localhost:8000 -t backend-php backend-php/router.php
 ```
 
-Then try the courses endpoint:
+Then try the endpoints:
 
 ```bash
 curl "http://localhost:8000/get_courses.php?student_id=1"
 curl "http://localhost:8000/get_courses.php?student_id=1&status=in_progress"
+
+curl -X POST http://localhost:8000/enroll.php \
+  -H "Content-Type: application/json" \
+  -d '{"student_id":1,"course_id":6}'
+
+# Reactivate a withdrawn enrollment (use the enrollment_id from get_courses.php,
+# e.g. Liam Tremblay's withdrawn MCV4U enrollment from the seed data):
+curl -X PATCH http://localhost:8000/enrollments/5 \
+  -H "Content-Type: application/json" \
+  -d '{"status":"in_progress"}'
 ```
 
 CORS is configured to allow requests from `http://localhost:3000` (the Next.js dev server).
