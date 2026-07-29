@@ -1,14 +1,20 @@
+
+
 # OVS Takehome
 
 Full-stack take-home for a small LMS slice: students, courses, enrollments, and evaluation marks. A Next.js frontend talks to a PHP API, backed by a MySQL starter schema with seed data.
 
 **Time spent:** Started 2026-07-27 23:03 EDT — Completed 2026-07-28 22:15 EDT, per git history (worked in a few focused sessions across that window, not continuously; approximately 3.25 hours total).
 
-## Application screen shots
-
+## Application screenshots
 #### Home page
 
+<img width="938" height="779" alt="Screenshot 2026-07-29 at 11 48 00 AM" src="https://github.com/user-attachments/assets/57dfff8d-9144-46ab-8802-fb9ffc0da65e" />
+
 #### Student Course View
+
+<img width="659" height="946" alt="Screenshot 2026-07-29 at 11 48 16 AM" src="https://github.com/user-attachments/assets/75006293-6fd5-41cc-8d4a-2ce26af40a01" />
+
 
 ## Overview & architecture
 
