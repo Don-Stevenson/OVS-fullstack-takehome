@@ -1,6 +1,64 @@
 # OVS Takehome
 
-Full-stack take-home for a small LMS slice: students, courses, enrollments, and related data. The repo has a Next.js frontend, a PHP backend folder for your API work, and a MySQL starter schema with seed data.
+Full-stack take-home for a small LMS slice: students, courses, enrollments, and evaluation marks. A Next.js frontend talks to a PHP API, backed by a MySQL starter schema with seed data.
+
+**Time spent:** Started 2026-07-27 23:03 EDT — Completed 2026-07-28 22:15 EDT, per git history (worked in a few focused sessions across that window, not continuously; approximately 3.25 hours total).
+
+## Overview & architecture
+
+Two independent, stateless apps talk over plain JSON/HTTP — nothing shares memory or session state, so either side can be redeployed or scaled on its own:
+
+- **`frontend-next/`** — Next.js (App Router). Server Components fetch from the API for the initial page render (SSR); Client Components (`EnrollPanel`, `StudentCoursesClient`) call the API directly from the browser for interactive actions like enrolling.
+- **`backend-php/`** — a small set of plain PHP scripts (no framework) served by PHP's built-in server in dev. Each endpoint validates input, talks to MySQL via PDO with prepared statements, and returns JSON.
+- **`db/`** — MySQL schema + seed data (`students`, `courses`, `enrollments`, `course_evaluations`, `student_evaluations`).
+
+```text
+Browser             Next.js server            PHP API                           MySQL
+|                   |                         |                                 |
+
+----------------------------------------------------------------------------------------------------
+                           PAGE LOAD -- server-to-server, no CORS needed
+----------------------------------------------------------------------------------------------------
+|                   |                         |                                 |
+ 1. GET /students/:id
+|------------------->                         |                                 |
+                     2. GET get_courses.php
+|                   |------------------------->                                 |
+                                               3. SELECT (PDO prepared statement)
+|                   |                         |--------------------------------->
+                                               4. rows
+|                   |                         < . . . . . . . . . . . . . . . . |
+                     5. JSON
+|                   < . . . . . . . . . . . . |                                 |
+ 6. fully-rendered HTML
+< . . . . . . . . . |                         |                                 |
+|                   |                         |                                 |
+
+(( Page hydrates: React attaches event handlers, EnrollPanel and
+   StudentCoursesClient become interactive ))
+
+----------------------------------------------------------------------------------------------------
+              USER ACTION (enroll / reactivate) -- direct browser call, CORS required
+----------------------------------------------------------------------------------------------------
+|                   |                         |                                 |
+ 7. POST enroll.php  /  PATCH enrollments/:id
+|--------------------------------------------->                                 |
+                                               8. INSERT/UPDATE (PDO prepared statement)
+|                   |                         |--------------------------------->
+                                               9. result
+|                   |                         < . . . . . . . . . . . . . . . . |
+ 10. JSON response (with Access-Control-Allow-Origin header)
+< . . . . . . . . . . . . . . . . . . . . . . |                                 |
+|                   |                         |                                 |
+```
+
+Solid arrows (`--->`) are requests, dotted arrows (`< . . .`) are responses. The diagram splits into the two request paths that share the same PHP API:
+
+1. **Steps 1–6, the page-load path:** the browser asks Next.js for a page (e.g. `/students/1`). A Server Component running **on the Next.js server itself** — not in the browser — calls `GET get_courses.php`, PHP queries MySQL over PDO, and the JSON flows back up to Next.js, which renders full HTML and sends *that* to the browser. This call never appears in the browser's network tab, so it doesn't need CORS.
+2. **Hydration (the note in between):** once the HTML arrives, React "hydrates" it — attaching event handlers so the static markup becomes an interactive app. Nothing is fetched during this step; it's purely client-side JavaScript taking over the page it already has.
+3. **Steps 7–10, the user-action path:** clicking enroll/reactivate in `EnrollPanel`/`StudentCoursesClient` calls the PHP API **directly from the browser** (`POST /enroll.php`, `PATCH /enrollments/:id`) — the arrow spans straight from `Browser` to `PHP API`, passing over the Next.js column because Next.js isn't involved in this call at all. Because this request originates from JavaScript on `localhost:3000` hitting an API on `localhost:8000`, it's cross-origin — which is why `backend-php/cors.php` allowlists `http://localhost:3000` and PHP echoes that back in `Access-Control-Allow-Origin`.
+
+Both paths hit the same stateless PHP endpoints and the same MySQL database via PDO; the only structural difference is *where* the HTTP call to PHP originates (the Next.js server vs. the user's browser), which is also the only reason CORS matters for one path and not the other.
 
 ## Prerequisites
 
@@ -12,14 +70,16 @@ Full-stack take-home for a small LMS slice: students, courses, enrollments, and 
 
 - `frontend-next/` — Next.js (App Router) UI
   - `src/app/` — routes (including `students/[studentId]`)
-  - `src/components/` — UI components (`CourseCard`, `StatusFilter`)
+  - `src/components/` — UI components (`CourseCard`, `EnrollPanel`, `StatusFilter`, ...)
   - `src/lib/` — API client and shared types
-- `backend-php/` — PHP API (implement here)
+- `backend-php/` — PHP API (`get_students.php`, `get_courses.php`, `get_available_courses.php`, `enroll.php`, `update_enrollment.php`, `router.php`, `config.php`, `cors.php`)
 - `db/schema_and_seed.sql` — database schema and seed data
 
-## Database
+## Running it locally
 
-From the repository root, create and seed the database:
+### 1. Database
+
+From the repository root:
 
 ```bash
 mysql -u root -p < db/schema_and_seed.sql
@@ -27,31 +87,7 @@ mysql -u root -p < db/schema_and_seed.sql
 
 This creates the `ovs_takehome` database with sample students, courses, and enrollments.
 
-## Frontend — install & run
-
-From the repository root:
-
-```bash
-cd frontend-next
-npm install
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000). The app hot-reloads as you edit files under `frontend-next/src/app`.
-
-The frontend reads the API's base URL from `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000` if unset — see `frontend-next/src/lib/api.ts`). Create `frontend-next/.env.local` if you need to point it elsewhere:
-
-Other useful scripts (run from `frontend-next`):
-
-```bash
-npm run build   # production build
-npm start       # serve production build
-npm run lint    # ESLint
-```
-
-## Backend
-
-The PHP API lives under `backend-php/` and talks to the `ovs_takehome` MySQL database via PDO.
+### 2. Backend
 
 Connection settings are read from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`), with defaults matching a local MySQL install (`127.0.0.1:3306`, `root`, no password). To override them, copy the example env file:
 
@@ -84,44 +120,67 @@ curl -X PATCH http://localhost:8000/enrollments/5 \
 
 CORS is configured to allow requests from `http://localhost:3000` (the Next.js dev server).
 
-Press `Ctrl+C` in that terminal to stop the server. If it was started in the background instead, stop it with:
+Press `Ctrl+C` in that terminal to stop the server, or `pkill -f "php -S localhost:8000"` if it was started in the background.
 
-```bash
-pkill -f "php -S localhost:8000"
-```
+### 3. Frontend
 
-## E2E tests
-
-`frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/). Chosen
-because it's a single TypeScript-native tool that covers browser automation,
-auto-waiting, and basic API requests without a separate test runner/driver
-pairing, and its `webServer` option can reuse the Next.js and PHP dev servers
-you already started per the instructions above instead of managing its own.
-
-With the database seeded and both servers running (per the sections above),
-from the repository root:
+From the repository root:
 
 ```bash
 cd frontend-next
 npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). The app hot-reloads as you edit files under `frontend-next/src/app`.
+
+The frontend reads the API's base URL from `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000` — see `frontend-next/src/lib/api.ts`). Create `frontend-next/.env.local` if you need to point it elsewhere.
+
+Other useful scripts (run from `frontend-next`): `npm run build`, `npm start`, `npm run lint`.
+
+## E2E tests
+
+`frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/), chosen because it's a single TypeScript-native tool covering browser automation and basic API requests, and its `webServer` option can reuse the dev servers started above instead of managing its own.
+
+With the database seeded and both servers running:
+
+```bash
+cd frontend-next
 npx playwright install chromium   # first run only
 npx playwright test
 ```
 
-`playwright.config.ts`'s `webServer` entries have `reuseExistingServer: true`,
-so this attaches to servers you already started rather than starting
-duplicates; it'll only launch them itself if they aren't already running
-(e.g. in CI).
+`webServer.reuseExistingServer` means this attaches to servers you already started rather than starting duplicates; CI (`.github/workflows/playwright.yml`) starts fresh ones against a MySQL service container instead. The specs assume the DB was seeded from a clean run of `schema_and_seed.sql` and that evaluation scores haven't been mutated elsewhere (there's no UI to edit scores, only to enroll).
 
-The specs assume the DB was seeded from a clean run of `schema_and_seed.sql`
-and that evaluation scores haven't been mutated elsewhere — there's no UI to
-edit scores (only to enroll), so that holds even after other manual
-testing/enrollments against the same database.
+## Scale
 
-## Things for future considerations
+- **Read pattern is list-then-detail:** `get_courses.php` fetches a student's whole course list (courses + evaluations) in a single batched JOIN, avoiding N+1 queries for the page that matters most. `enroll.php`/`update_enrollment.php` accept a small N+1 (a course query + an evaluations query) since they only ever return one item — a deliberate trade-off documented in `course_item.php`.
+- **No pagination yet** on `get_students.php` or course lists — fine for the seed data's handful of rows, but would need pagination/limits before this could hold a real school's roster.
+- **Indexes:** the schema has PK/FK/unique indexes (`uniq_student_course`, unique `email`/`code`) but no secondary index on `enrollments.status`; a status-filtered scan across a large `enrollments` table would benefit from one.
+- **Stateless by design:** every PHP script and Next.js Server Component is request-scoped with no server-side session, so both tiers scale horizontally behind a load balancer with no sticky sessions needed.
+- **Production hosting:** the dev setup uses PHP's single-threaded built-in server — fine locally, but production would need PHP-FPM behind nginx/Apache (or a managed PHP host) plus a connection pool/proxy (e.g. ProxySQL) in front of MySQL, and read replicas if course-catalog reads dominate.
+- **Caching:** the frontend intentionally fetches with `cache: "no-store"` since enrollment/progress/marks can change at any time. A large-scale version would split that: cache rarely-changing data (course catalog) with short-lived ISR/HTTP caching, while keeping per-student enrollment data uncached.
 
-- create persisting course records (including marks), so old enrollements and marks are kept as permenant records and re enrollments dont override prior enrollments
+## Security
 
-- With more time I'd add: `data-testid`s instead of text/role locators (moreresilient to copy changes), a reset/reseed step per test run so specs don't depend on a never-mutated shared DB, an API-level test for the double-enroll 409 case (the UI's enroll dropdown already filters out enrolled courses, so it can't be reached through the UI alone), coverage of the withdrawn→reactivate and inactive-course (422) flows, and CI wiring (GitHub Actions + a MySQL service container).
-- A dedicated test db so I'm not inadvertently changing production data and or having tests falsely and unneccessarily fail if production data changes.
-- Responsive design: making sure that application views are optimized for desktop, tablet, and mobile views.
+- **SQL injection:** every query goes through PDO prepared statements with bound parameters — no user input is ever concatenated into SQL.
+- **Input validation:** all endpoints validate `student_id`/`course_id`/`enrollment_id` as positive integers and `status` against a fixed enum _before_ touching the database, returning 400 on anything else.
+- **Least-privilege status transitions:** `PATCH /enrollments/{id}` only accepts one transition (`withdrawn` → `in_progress`) rather than acting as a generic status editor, so it can't become a backdoor for client-driven `completed` status or arbitrary edits.
+- **Error handling:** `PDOException` details are written to the server log only; clients get a generic `500 Internal server error`, so DB schema/query internals never leak in a response.
+- **Secrets:** DB credentials are read from environment variables / a local `.env` (gitignored, never committed); `.env.example` ships with a blank password placeholder.
+- **CORS:** locked to a single hardcoded origin (`http://localhost:3000`) rather than `*`, though it would need to become an environment-driven allowlist for staging/prod.
+- **Known gap (dev take-home scope):** there is **no authentication or authorization** — any caller can read or enroll any `student_id`. A real deployment would need session/token auth, and to scope every query to "the logged-in student" (or a staff role) rather than trusting a client-supplied id. There's also no rate limiting and no HTTPS (dev servers only).
+
+## Trade-offs
+
+Given the scope, I prioritized correct, well-validated core flows (view courses, computed marks, enroll, reactivate) over breadth:
+
+- **No persistent history for past enrollments/marks** — re-enrolling doesn't currently snapshot the prior attempt as a permanent record, so a future re-enrollment could in principle overwrite what should be historical data. `enrollment_status_history` exists for status transitions but not full mark snapshots.
+- **Reactivation resets progress rather than resuming it** (`update_enrollment.php`) — a deliberate "restart, not resume" call, since resuming would need a separate reset action anyway and this keeps the state machine simpler.
+- **Tests rely on a shared, never-reset dev DB** rather than a per-run fixture/reseed step, and use text/role locators instead of `data-testid`s — fine for this repo's size, but the first thing I'd change for a larger test suite (along with a dedicated test database so tests never risk touching real data).
+- **Thin test coverage on purpose:** the double-enroll 409 and the withdrawn→reactivate/inactive-course (422) flows aren't covered end-to-end yet (the UI's enroll dropdown already filters out enrolled courses, so 409 isn't reachable through the UI alone).
+- **No responsive/mobile design pass** — layout is desktop-first; tablet/mobile breakpoints weren't a focus given the time budget.
+
+## AI tools
+
+Built end-to-end in [Cursor](https://cursor.com) using agent mode — scaffolding, both PHP endpoints, the Next.js UI, the Playwright E2E suite, and this README were all written iteratively with an AI agent driving the edits, reviewed and directed step-by-step per feature branch (see the PR history on `main`).
