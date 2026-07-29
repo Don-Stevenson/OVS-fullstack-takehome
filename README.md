@@ -16,9 +16,9 @@ Two independent, stateless apps talk over plain JSON/HTTP — nothing shares mem
 Browser             Next.js server            PHP API                           MySQL
 |                   |                         |                                 |
 
-----------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------
                            PAGE LOAD -- server-to-server, no CORS needed
-----------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------
 |                   |                         |                                 |
  1. GET /students/:id
 |------------------->                         |                                 |
@@ -37,9 +37,9 @@ Browser             Next.js server            PHP API                           
 (( Page hydrates: React attaches event handlers, EnrollPanel and
    StudentCoursesClient become interactive ))
 
-----------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------
               USER ACTION (enroll / reactivate) -- direct browser call, CORS required
-----------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------
 |                   |                         |                                 |
  7. POST enroll.php  /  PATCH enrollments/:id
 |--------------------------------------------->                                 |
@@ -54,11 +54,11 @@ Browser             Next.js server            PHP API                           
 
 Solid arrows (`--->`) are requests, dotted arrows (`< . . .`) are responses. The diagram splits into the two request paths that share the same PHP API:
 
-1. **Steps 1–6, the page-load path:** the browser asks Next.js for a page (e.g. `/students/1`). A Server Component running **on the Next.js server itself** — not in the browser — calls `GET get_courses.php`, PHP queries MySQL over PDO, and the JSON flows back up to Next.js, which renders full HTML and sends *that* to the browser. This call never appears in the browser's network tab, so it doesn't need CORS.
+1. **Steps 1–6, the page-load path:** the browser asks Next.js for a page (e.g. `/students/1`). A Server Component running **on the Next.js server itself** — not in the browser — calls `GET get_courses.php`, PHP queries MySQL over PDO, and the JSON flows back up to Next.js, which renders full HTML and sends _that_ to the browser. This call never appears in the browser's network tab, so it doesn't need CORS.
 2. **Hydration (the note in between):** once the HTML arrives, React "hydrates" it — attaching event handlers so the static markup becomes an interactive app. Nothing is fetched during this step; it's purely client-side JavaScript taking over the page it already has.
 3. **Steps 7–10, the user-action path:** clicking enroll/reactivate in `EnrollPanel`/`StudentCoursesClient` calls the PHP API **directly from the browser** (`POST /enroll.php`, `PATCH /enrollments/:id`) — the arrow spans straight from `Browser` to `PHP API`, passing over the Next.js column because Next.js isn't involved in this call at all. Because this request originates from JavaScript on `localhost:3000` hitting an API on `localhost:8000`, it's cross-origin — which is why `backend-php/cors.php` allowlists `http://localhost:3000` and PHP echoes that back in `Access-Control-Allow-Origin`.
 
-Both paths hit the same stateless PHP endpoints and the same MySQL database via PDO; the only structural difference is *where* the HTTP call to PHP originates (the Next.js server vs. the user's browser), which is also the only reason CORS matters for one path and not the other.
+Both paths hit the same stateless PHP endpoints and the same MySQL database via PDO; the only structural difference is _where_ the HTTP call to PHP originates (the Next.js server vs. the user's browser), which is also the only reason CORS matters for one path and not the other.
 
 ## Prerequisites
 
