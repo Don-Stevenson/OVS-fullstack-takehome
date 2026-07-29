@@ -17,27 +17,51 @@ export default async function Home() {
   }
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-        OVS Takehome
-      </h1>
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+          Students
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+          OVS Takehome
+        </h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Select a student to view their courses.
+        </p>
+      </div>
 
       {loadError ? (
-        <p className="mt-8 max-w-md text-center text-sm text-red-600 dark:text-red-400">
+        <p className="mt-8 text-sm text-red-600 dark:text-red-400">
           {loadError}
         </p>
+      ) : students.length === 0 ? (
+        <p className="mt-8 text-sm text-zinc-500 dark:text-zinc-400">
+          No students found.
+        </p>
       ) : (
-        <div className="mt-8 flex flex-col gap-2">
+        <ul className="mt-8 flex flex-col gap-3">
           {students.map(student => (
-            <Link
-              key={student.id}
-              href={`/students/${student.id}`}
-              className="rounded-full border border-zinc-200 px-4 py-2 text-center text-sm font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
-            >
-              View {student.first_name} {student.last_name}&apos;s courses
-            </Link>
+            <li key={student.id}>
+              <Link
+                href={`/students/${student.id}`}
+                className="block rounded-xl border border-zinc-200 bg-white p-5 shadow-sm transition-shadow hover:border-zinc-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700"
+              >
+                <p className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                  Student
+                </p>
+                <h2 className="mt-1 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                  {student.first_name} {student.last_name}
+                </h2>
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                  {student.email}
+                </p>
+                <p className="mt-3 text-sm font-medium text-blue-600 dark:text-blue-400">
+                  View courses →
+                </p>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </main>
   )
