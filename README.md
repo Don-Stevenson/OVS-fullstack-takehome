@@ -90,6 +90,38 @@ Press `Ctrl+C` in that terminal to stop the server. If it was started in the bac
 pkill -f "php -S localhost:8000"
 ```
 
+## E2E tests
+
+`frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/). Chosen
+because it's a single TypeScript-native tool that covers browser automation,
+auto-waiting, and basic API requests without a separate test runner/driver
+pairing, and its `webServer` option can reuse the Next.js and PHP dev servers
+you already started per the instructions above instead of managing its own.
+
+With the database seeded and both servers running (per the sections above),
+from the repository root:
+
+```bash
+cd frontend-next
+npm install
+npx playwright install chromium   # first run only
+npx playwright test
+```
+
+`playwright.config.ts`'s `webServer` entries have `reuseExistingServer: true`,
+so this attaches to servers you already started rather than starting
+duplicates; it'll only launch them itself if they aren't already running
+(e.g. in CI).
+
+The specs assume the DB was seeded from a clean run of `schema_and_seed.sql`
+and that evaluation scores haven't been mutated elsewhere — there's no UI to
+edit scores (only to enroll), so that holds even after other manual
+testing/enrollments against the same database.
+
 ## Things for future considerations
 
 - create persisting course records (including marks), so old enrollements and marks are kept as permenant records and re enrollments dont override prior enrollments
+
+- With more time I'd add: `data-testid`s instead of text/role locators (moreresilient to copy changes), a reset/reseed step per test run so specs don't depend on a never-mutated shared DB, an API-level test for the double-enroll 409 case (the UI's enroll dropdown already filters out enrolled courses, so it can't be reached through the UI alone), coverage of the withdrawn→reactivate and inactive-course (422) flows, and CI wiring (GitHub Actions + a MySQL service container).
+- A dedicated test db so I'm not inadvertently changing production data and or having tests falsely and unneccessarily fail if production data changes.
+- Responsive design: making sure that application views are optimized for desktop, tablet, and mobile views.
