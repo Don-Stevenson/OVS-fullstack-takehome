@@ -4,6 +4,12 @@ Full-stack take-home for a small LMS slice: students, courses, enrollments, and 
 
 **Time spent:** Started 2026-07-27 23:03 EDT — Completed 2026-07-28 22:15 EDT, per git history (worked in a few focused sessions across that window, not continuously; approximately 3.25 hours total).
 
+## Application screen shots
+
+#### Home page
+
+#### Student Course View
+
 ## Overview & architecture
 
 Two independent, stateless apps talk over plain JSON/HTTP — nothing shares memory or session state, so either side can be redeployed or scaled on its own:
