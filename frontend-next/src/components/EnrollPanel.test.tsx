@@ -51,13 +51,21 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof EnrollPanel>
   return { ...utils, onEnrolled };
 }
 
+async function selectCourse(user: ReturnType<typeof userEvent.setup>, name: RegExp | string) {
+  await user.click(screen.getByLabelText("Course"));
+  await user.click(screen.getByRole("option", { name }));
+}
+
 describe("EnrollPanel", () => {
   beforeEach(() => {
     mockEnrollInCourse.mockReset();
   });
 
-  it("excludes already-enrolled courses from the picker", () => {
+  it("excludes already-enrolled courses from the picker", async () => {
+    const user = userEvent.setup();
     renderPanel({ enrolledCourseIds: new Set([1]) });
+
+    await user.click(screen.getByLabelText("Course"));
 
     expect(screen.queryByRole("option", { name: /ENG4U/ })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: /MHF4U/ })).toBeInTheDocument();
@@ -74,7 +82,8 @@ describe("EnrollPanel", () => {
   it("shows a disabled 'no courses available' state once everything is enrolled", () => {
     renderPanel({ enrolledCourseIds: new Set([1, 2]) });
 
-    expect(screen.getByRole("option", { name: "No courses available to enroll in" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Course")).toHaveTextContent("No courses available to enroll in");
+    expect(screen.getByLabelText("Course")).toBeDisabled();
     expect(screen.getByRole("button", { name: /enroll/i })).toBeDisabled();
   });
 
@@ -83,7 +92,7 @@ describe("EnrollPanel", () => {
     mockEnrollInCourse.mockResolvedValue(newCourseItem);
     const { onEnrolled } = renderPanel();
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    await selectCourse(user, /MHF4U/);
     await user.click(screen.getByRole("button", { name: /enroll/i }));
 
     expect(mockEnrollInCourse).toHaveBeenCalledWith(3, 2);
@@ -98,7 +107,7 @@ describe("EnrollPanel", () => {
     );
     const { onEnrolled } = renderPanel();
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    await selectCourse(user, /MHF4U/);
     await user.click(screen.getByRole("button", { name: /enroll/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -112,7 +121,7 @@ describe("EnrollPanel", () => {
     mockEnrollInCourse.mockRejectedValue(new ApiError(409, "conflict", "withdrawn"));
     renderPanel();
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    await selectCourse(user, /MHF4U/);
     await user.click(screen.getByRole("button", { name: /enroll/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/ask an advisor to reactivate/i);
@@ -123,7 +132,7 @@ describe("EnrollPanel", () => {
     mockEnrollInCourse.mockRejectedValue(new Error("boom"));
     renderPanel();
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    await selectCourse(user, /MHF4U/);
     await user.click(screen.getByRole("button", { name: /enroll/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
