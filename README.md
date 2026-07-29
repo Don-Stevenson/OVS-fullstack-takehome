@@ -185,9 +185,9 @@ npx playwright test
 
 ## Trade-offs
 
-Given the scope, I prioritized correct, well-validated core flows (view courses, computed marks, enroll, reactivate) over breadth:
+Given the scope, I tried to prioritized correct, well-validated core flows (view courses, computed marks, enroll, reactivate) over breadth:
 
-- **No persistent history for past enrollments/marks** — re-enrolling doesn't currently snapshot the prior attempt as a permanent record, so a future re-enrollment could in principle overwrite what should be historical data. `enrollment_status_history` exists for status transitions but not full mark snapshots.
+- **No persistent history for past enrollments/marks** — re-enrolling doesn't currently snapshot the prior attempt as a permanent record, so a future re-enrollment will overwrite what should be historical data. `enrollment_status_history` exists for status transitions but not full mark snapshots.
 - **Reactivation resets progress rather than resuming it** (`update_enrollment.php`) — a deliberate "restart, not resume" call, since resuming would need a separate reset action anyway and this keeps the state machine simpler.
 - **Tests rely on a shared, never-reset dev DB** rather than a per-run fixture/reseed step, and use text/role locators instead of `data-testid`s — fine for this repo's size, but the first thing I'd change for a larger test suite (along with a dedicated test database so tests never risk touching real data).
 - **Thin test coverage on purpose:** `enroll.php`'s double-enroll 409 and inactive-course 422 branches are now covered by `backend-php/tests/Integration/EnrollEndpointTest.php` (see "Tests" above) since the UI's enroll dropdown already filters out enrolled courses, making 409 unreachable through the UI/Playwright alone. `update_enrollment.php`'s own reactivate-specific 409 (`not_withdrawn`) and 422 (inactive course) branches aren't covered end-to-end yet — the next candidate for the same treatment.
