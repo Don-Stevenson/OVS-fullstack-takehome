@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiError, getAvailableCourses, getStudentCourses } from "@/lib/api";
 import StatusFilter from "@/components/StatusFilter";
@@ -91,6 +92,15 @@ export default async function StudentCoursesPage({
         catalog={catalog}
         catalogError={catalogError}
       />
+
+      <div className="mt-10 flex justify-end">
+        <Link
+          href="/"
+          className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 shadow-sm transition-colors hover:border-zinc-300 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
+        >
+          ← Back to students
+        </Link>
+      </div>
     </main>
   );
 }
