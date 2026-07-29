@@ -58,8 +58,6 @@ Solid arrows (`--->`) are requests, dotted arrows (`< . . .`) are responses. The
 2. **Hydration (the note in between):** once the HTML arrives, React "hydrates" it — attaching event handlers so the static markup becomes an interactive app. Nothing is fetched during this step; it's purely client-side JavaScript taking over the page it already has.
 3. **Steps 7–10, the user-action path:** clicking enroll/reactivate in `EnrollPanel`/`StudentCoursesClient` calls the PHP API **directly from the browser** (`POST /enroll.php`, `PATCH /enrollments/:id`) — the arrow spans straight from `Browser` to `PHP API`, passing over the Next.js column because Next.js isn't involved in this call at all. Because this request originates from JavaScript on `localhost:3000` hitting an API on `localhost:8000`, it's cross-origin — which is why `backend-php/cors.php` allowlists `http://localhost:3000` and PHP echoes that back in `Access-Control-Allow-Origin`.
 
-Both paths hit the same stateless PHP endpoints and the same MySQL database via PDO; the only structural difference is _where_ the HTTP call to PHP originates (the Next.js server vs. the user's browser), which is also the only reason CORS matters for one path and not the other.
-
 ## Prerequisites
 
 - Node.js 18+ and npm
@@ -99,32 +97,13 @@ Connection settings are read from environment variables (`DB_HOST`, `DB_PORT`, `
 cp backend-php/.env.example backend-php/.env
 ```
 
-Run the API with PHP's built-in server from the repository root. `backend-php/router.php` is passed as the router script so `PATCH /enrollments/{id}` works alongside the flat `*.php` endpoint files:
+Run the API
 
 ```bash
 php -S localhost:8000 -t backend-php backend-php/router.php
 ```
 
-Then try the endpoints:
-
-```bash
-curl "http://localhost:8000/get_courses.php?student_id=1"
-curl "http://localhost:8000/get_courses.php?student_id=1&status=in_progress"
-
-curl -X POST http://localhost:8000/enroll.php \
-  -H "Content-Type: application/json" \
-  -d '{"student_id":1,"course_id":6}'
-
-# Reactivate a withdrawn enrollment (use the enrollment_id from get_courses.php,
-# e.g. Liam Tremblay's withdrawn MCV4U enrollment from the seed data):
-curl -X PATCH http://localhost:8000/enrollments/5 \
-  -H "Content-Type: application/json" \
-  -d '{"status":"in_progress"}'
-```
-
-CORS is configured to allow requests from `http://localhost:3000` (the Next.js dev server).
-
-Press `Ctrl+C` in that terminal to stop the server, or `pkill -f "php -S localhost:8000"` if it was started in the background.
+Press `Ctrl+C` in that terminal to stop the server, or `pkill -f "php -S localhost:8000"`.
 
 ### 3. Frontend
 
@@ -168,8 +147,7 @@ composer test:integration  # needs seeded DB + RUN_INTEGRATION_TESTS=1
 
 ### E2E tests
 
-`frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/), chosen because it's a single TypeScript-native tool covering browser automation and basic API requests, and its `webServer` option can reuse the dev servers started above instead of managing its own.
-
+`frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/)
 With the database seeded and both servers running:
 
 ```bash
@@ -177,8 +155,6 @@ cd frontend-next
 npx playwright install chromium   # first run only
 npx playwright test
 ```
-
-`webServer.reuseExistingServer` means this attaches to servers you already started rather than starting duplicates; CI starts fresh servers against a MySQL service container instead. The specs assume the DB was seeded from a clean run of `schema_and_seed.sql` and that evaluation scores haven't been mutated elsewhere (there's no UI to edit scores, only to enroll).
 
 ### CI
 
@@ -215,7 +191,7 @@ Given the scope, I prioritized correct, well-validated core flows (view courses,
 - **Reactivation resets progress rather than resuming it** (`update_enrollment.php`) — a deliberate "restart, not resume" call, since resuming would need a separate reset action anyway and this keeps the state machine simpler.
 - **Tests rely on a shared, never-reset dev DB** rather than a per-run fixture/reseed step, and use text/role locators instead of `data-testid`s — fine for this repo's size, but the first thing I'd change for a larger test suite (along with a dedicated test database so tests never risk touching real data).
 - **Thin test coverage on purpose:** `enroll.php`'s double-enroll 409 and inactive-course 422 branches are now covered by `backend-php/tests/Integration/EnrollEndpointTest.php` (see "Tests" above) since the UI's enroll dropdown already filters out enrolled courses, making 409 unreachable through the UI/Playwright alone. `update_enrollment.php`'s own reactivate-specific 409 (`not_withdrawn`) and 422 (inactive course) branches aren't covered end-to-end yet — the next candidate for the same treatment.
-- **No responsive/mobile design pass** — layout is desktop-first; tablet/mobile breakpoints weren't a focus given the time budget.
+- **mobile design** — layout is mobile-first; desktop and tablet breakpoints weren't a focus given the time budget.
 
 ## AI tools
 
