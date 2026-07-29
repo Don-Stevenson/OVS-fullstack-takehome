@@ -1,2 +1,6 @@
 # PHP backend local secrets
 backend-php/.env
+
+# PHP backend test dependencies/cache (composer install, phpunit)
+backend-php/vendor/
+backend-php/.phpunit.cache/
