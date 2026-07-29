@@ -26,7 +26,7 @@ test.describe("My Courses", () => {
     // (18/20*10 + 34/40*20 + 51/60*30 + 88/100*40) / 100 * 100 = 86.7
     const engCard = page.locator("li").filter({ hasText: "ENG4U" });
     await expect(engCard).toBeVisible();
-    await expect(engCard.getByText("Completed")).toBeVisible();
+    await expect(engCard.getByText("Completed", { exact: true })).toBeVisible();
     await expect(engCard.getByText("86.7%")).toBeVisible();
   });
 
