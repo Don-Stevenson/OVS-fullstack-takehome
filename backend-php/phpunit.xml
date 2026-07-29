@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.4/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache">
+    <testsuites>
+        <!--
+            Pure unit tests for functions with no I/O (course_item.php's mark
+            calculation). No DB or server required — safe to run anywhere,
+            anytime.
+        -->
+        <testsuite name="unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <!--
+            Black-box HTTP tests against a *running* instance of this API
+            (php -S ... router.php) backed by a MySQL DB freshly seeded from
+            db/schema_and_seed.sql. See tests/Integration/EnrollEndpointTest.php
+            for exact setup requirements — these are skipped automatically if
+            the DB isn't reachable.
+        -->
+        <testsuite name="integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>.</directory>
+        </include>
+        <exclude>
+            <directory>tests</directory>
+            <directory>vendor</directory>
+        </exclude>
+    </source>
+</phpunit>

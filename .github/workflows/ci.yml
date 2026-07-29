@@ -1,0 +1,154 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+jobs:
+  unit-tests:
+    name: Unit tests (frontend + backend)
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend-next/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend-next
+        run: npm ci
+
+      # EnrollPanel.test.tsx (component) + api.test.ts (API layer) — no DB
+      # or running server needed, so this stays fast on every push/PR.
+      - name: Run frontend unit tests (Jest)
+        working-directory: frontend-next
+        run: npm test -- --ci
+
+      - name: Install backend dependencies
+        working-directory: backend-php
+        run: composer install --no-interaction --prefer-dist
+
+      # CourseItemTest.php — pure function, no DB needed.
+      - name: Run backend unit tests (PHPUnit)
+        working-directory: backend-php
+        run: composer test
+
+  backend-integration:
+    name: Backend integration tests (enroll.php)
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      # Consumed by backend-php/config.php; matches the mysql service above.
+      # This service container is created fresh for every run and torn down
+      # afterward, so EnrollEndpointTest.php inserting real rows here is
+      # safe — unlike running it against a persistent local dev DB.
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: ovs_takehome
+      DB_USER: root
+      DB_PASS: root
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Seed database
+        run: mysql -h 127.0.0.1 -P 3306 -u root -proot < db/schema_and_seed.sql
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+
+      - name: Install backend dependencies
+        working-directory: backend-php
+        run: composer install --no-interaction --prefer-dist
+
+      # EnrollEndpointTest.php boots `php -S ... router.php` itself and
+      # exercises it over real HTTP against the seeded DB above, covering
+      # the 404/422/409 branches enroll.php's docblock documents.
+      - name: Run backend integration tests (PHPUnit + live PHP server)
+        working-directory: backend-php
+        run: composer test:integration
+
+  e2e:
+    name: Playwright E2E
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      # Consumed by backend-php/config.php; matches the mysql service above.
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: ovs_takehome
+      DB_USER: root
+      DB_PASS: root
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Seed database
+        run: mysql -h 127.0.0.1 -P 3306 -u root -proot < db/schema_and_seed.sql
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend-next/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend-next
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: frontend-next
+        run: npx playwright install --with-deps chromium
+
+      # playwright.config.ts's webServer entries start the Next.js and PHP
+      # dev servers themselves here (neither is already running on a fresh
+      # runner), using the DB_* env above for the PHP server's connection.
+      - name: Run Playwright tests
+        working-directory: frontend-next
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: frontend-next/playwright-report/
+          retention-days: 30

@@ -65,14 +65,18 @@ Both paths hit the same stateless PHP endpoints and the same MySQL database via 
 - Node.js 18+ and npm
 - PHP 8.x with the `pdo_mysql` extension (for the backend API)
 - MySQL 8.x (for the database)
+- [Composer](https://getcomposer.org/) (only needed to run the backend PHPUnit tests — see "Tests" below)
 
 ## Project layout
 
 - `frontend-next/` — Next.js (App Router) UI
   - `src/app/` — routes (including `students/[studentId]`)
-  - `src/components/` — UI components (`CourseCard`, `EnrollPanel`, `StatusFilter`, ...)
-  - `src/lib/` — API client and shared types
+  - `src/components/` — UI components (`CourseCard`, `EnrollPanel`, `StatusFilter`, ...) and colocated `*.test.tsx` unit tests
+  - `src/lib/` — API client and shared types, and a colocated `api.test.ts`
+  - `tests/e2e/` — Playwright specs
 - `backend-php/` — PHP API (`get_students.php`, `get_courses.php`, `get_available_courses.php`, `enroll.php`, `update_enrollment.php`, `router.php`, `config.php`, `cors.php`)
+  - `tests/Unit/` — pure PHPUnit tests (no DB)
+  - `tests/Integration/` — HTTP-level PHPUnit tests against a live server + seeded DB (opt-in, see "Tests" below)
 - `db/schema_and_seed.sql` — database schema and seed data
 
 ## Running it locally
@@ -138,7 +142,31 @@ The frontend reads the API's base URL from `NEXT_PUBLIC_API_URL` (defaults to `h
 
 Other useful scripts (run from `frontend-next`): `npm run build`, `npm start`, `npm run lint`.
 
-## E2E tests
+## Tests
+
+This repo has three layers of tests, each covering what the layer above/below it can't reach cheaply. All three run in CI (`.github/workflows/ci.yml`) on every push/PR; the exact jobs are in the "CI" section below.
+
+### Unit & component tests
+
+Targeted coverage at each layer (not full coverage):
+
+- **`EnrollPanel.test.tsx`** — Jest + RTL; enroll flow and `describeEnrollError` mapping (api mocked)
+- **`api.test.ts`** — `apiFetch()` success + failure shapes (`fetch` mocked)
+- **`CourseItemTest.php`** — pure unit tests for `deriveEvaluationsAndMark()` (no DB)
+- **`EnrollEndpointTest.php`** — HTTP integration for enroll 400/404/422/409; skipped unless `RUN_INTEGRATION_TESTS=1` (writes real DB rows — don't point at your working dev DB)
+
+```bash
+# frontend — from frontend-next/
+npm test
+npm run test:watch
+
+# backend — from backend-php/
+composer install
+composer test              # unit only, safe
+composer test:integration  # needs seeded DB + RUN_INTEGRATION_TESTS=1
+```
+
+### E2E tests
 
 `frontend-next/tests/e2e/` uses [Playwright](https://playwright.dev/), chosen because it's a single TypeScript-native tool covering browser automation and basic API requests, and its `webServer` option can reuse the dev servers started above instead of managing its own.
 
@@ -150,7 +178,15 @@ npx playwright install chromium   # first run only
 npx playwright test
 ```
 
-`webServer.reuseExistingServer` means this attaches to servers you already started rather than starting duplicates; CI (`.github/workflows/playwright.yml`) starts fresh ones against a MySQL service container instead. The specs assume the DB was seeded from a clean run of `schema_and_seed.sql` and that evaluation scores haven't been mutated elsewhere (there's no UI to edit scores, only to enroll).
+`webServer.reuseExistingServer` means this attaches to servers you already started rather than starting duplicates; CI starts fresh servers against a MySQL service container instead. The specs assume the DB was seeded from a clean run of `schema_and_seed.sql` and that evaluation scores haven't been mutated elsewhere (there's no UI to edit scores, only to enroll).
+
+### CI
+
+`.github/workflows/ci.yml` runs three jobs in parallel on every push/PR to `main`:
+
+- **`unit-tests`** — the Jest and pure-PHPUnit suites above. No database needed, so it's the fastest signal.
+- **`backend-integration`** — spins up its own fresh, ephemeral MySQL service container (seeded from `schema_and_seed.sql`), sets `RUN_INTEGRATION_TESTS=1`, and runs `EnrollEndpointTest.php` against it. Isolated into its own job/container specifically so it never touches anything but a throwaway database.
+- **`e2e`** — the existing Playwright job, unchanged: its own MySQL service container plus the Next.js/PHP dev servers.
 
 ## Scale
 
@@ -178,7 +214,7 @@ Given the scope, I prioritized correct, well-validated core flows (view courses,
 - **No persistent history for past enrollments/marks** — re-enrolling doesn't currently snapshot the prior attempt as a permanent record, so a future re-enrollment could in principle overwrite what should be historical data. `enrollment_status_history` exists for status transitions but not full mark snapshots.
 - **Reactivation resets progress rather than resuming it** (`update_enrollment.php`) — a deliberate "restart, not resume" call, since resuming would need a separate reset action anyway and this keeps the state machine simpler.
 - **Tests rely on a shared, never-reset dev DB** rather than a per-run fixture/reseed step, and use text/role locators instead of `data-testid`s — fine for this repo's size, but the first thing I'd change for a larger test suite (along with a dedicated test database so tests never risk touching real data).
-- **Thin test coverage on purpose:** the double-enroll 409 and the withdrawn→reactivate/inactive-course (422) flows aren't covered end-to-end yet (the UI's enroll dropdown already filters out enrolled courses, so 409 isn't reachable through the UI alone).
+- **Thin test coverage on purpose:** `enroll.php`'s double-enroll 409 and inactive-course 422 branches are now covered by `backend-php/tests/Integration/EnrollEndpointTest.php` (see "Tests" above) since the UI's enroll dropdown already filters out enrolled courses, making 409 unreachable through the UI/Playwright alone. `update_enrollment.php`'s own reactivate-specific 409 (`not_withdrawn`) and 422 (inactive course) branches aren't covered end-to-end yet — the next candidate for the same treatment.
 - **No responsive/mobile design pass** — layout is desktop-first; tablet/mobile breakpoints weren't a focus given the time budget.
 
 ## AI tools
